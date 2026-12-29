@@ -34,6 +34,56 @@ All templates are already configured to bind mount to various places on your dri
 * **Books** - Where books are stored/moved to after downloaded.
 * **Comics** - Where comics are stored/moved to after downloaded.
 * **Podcasts** - Where podcasts are stored/moved to after downloaded.
+### Calibre Web: first library
+
+Mount the **directory** containing your Calibre library at `/books`. The
+default host directory is `/portainer/Books`. The `/config` mount stores
+Calibre Web settings separately.
+
+**Existing library:** If you already have a `metadata.db`, use its parent
+directory and skip initialization. If you have loose ebooks, import them
+with Calibre first. A blank database will not index existing files.
+
+**New library:** Before deploying, create an empty, writable directory on
+the Docker host. Run the following there as the user matching the
+container's PUID. Adjust the first line for a custom bind mount. This
+uses Python 3 to install the empty library shipped by Calibre Web, so
+you don't need the Calibre desktop app.
+
+```sh
+python3 - /portainer/Books <<'PY'
+import hashlib
+import os
+from pathlib import Path
+import sys
+import tempfile
+from urllib.request import urlopen
+
+library = Path(sys.argv[1])
+if any(library.iterdir()):
+    sys.exit("Library directory is not empty. No changes made.")
+
+url = ("https://raw.githubusercontent.com/janeczku/calibre-web/"
+       "c9b2e581bca0dc0825241fdfc46221fd941d9d35/library/metadata.db")
+with urlopen(url, timeout=30) as response:
+    data = response.read()
+expected = "fac2f7e37ef4bc0fb2955e9a3f612604707d4ef573af5c28bd7a8369339f4bd4"
+if hashlib.sha256(data).hexdigest() != expected:
+    sys.exit("Unexpected database checksum. No changes made.")
+
+with tempfile.NamedTemporaryFile(dir=library) as tmp:
+    tmp.write(data)
+    tmp.flush()
+    # Publish only the complete file, without replacing an existing database.
+    os.link(tmp.name, library / "metadata.db")
+PY
+```
+
+Check that the container user can write both the directory and
+`metadata.db`. In Calibre Web's initial setup, enter **`/books`** as
+the database location and save. An empty book list is expected for a
+new library.
+
 ## App List
 
   - Adguard 
